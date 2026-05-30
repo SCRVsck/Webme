@@ -1,0 +1,10 @@
+# 忽略 MySQL 数据
+infra/mysql-data/
+
+# 忽略系统/编辑器文件
+.DS_Store
+.idea/
+.vscode/
+*.log
+node_modules/
+dist/

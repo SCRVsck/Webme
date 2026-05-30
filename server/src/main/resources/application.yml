@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: webme-server
+  profiles:
+    active: dev
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:mysql://localhost:3307/webme_app?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    database-platform: org.hibernate.dialect.MySQL8Dialect
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+server:
+  port: 8080
+
+jwt:
+  secret: "mY5eCr3tK3yF0rJwT2026030789abcdefghijklmnopqrstuvwxyz"
+  expiration-seconds: 86400
+
+aes:
+  key-base64: "LqbR9YZtwZZCZgNhWCvGWcqEioWd4VZpcsQBELGXhm8="
+
+app:
+  storage:
+    base-path: "./uploads"
+    max-file-size-mb: 50
+
+logging:
+  level:
+    root: INFO
+    org.springframework.web: INFO
+    org.springframework.security: INFO
