@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from "vue"
+import { useRouter } from "vue-router"
 import { useAuthStore } from "../stores/auth"
 import { useChatStore } from "../stores/chat"
 import { useContactsStore } from "../stores/contacts"
@@ -15,11 +16,13 @@ import EditMessageDialog from "../components/chat/EditMessageDialog.vue"
 import PinnedMessages from "../components/chat/PinnedMessages.vue"
 import TypingIndicator from "../components/chat/TypingIndicator.vue"
 import MessageContextMenu from "../components/chat/MessageContextMenu.vue"
+import { AkEmojiPicker } from "../design-system"
 import gsap from "gsap"
 
 const auth = useAuthStore()
 const chatStore = useChatStore()
 const contactsStore = useContactsStore()
+const router = useRouter()
 
 const messagesLoading = ref(false)
 const replyTo = ref<Message | null>(null)
@@ -39,6 +42,8 @@ const editVisible = ref(false)
 const editContent = ref("")
 const editMessageId = ref(0)
 const pinnedVisible = ref(false)
+const showEmojiPicker = ref(false)
+const chatInputBarRef = ref<InstanceType<typeof ChatInputBar> | null>(null)
 
 const activeConv = computed(() =>
   chatStore.conversations.find(c => c.id === chatStore.activeConversationId)
@@ -65,6 +70,10 @@ function onConversationSelect(id: string) {
   const conv = chatStore.conversations.find(c => c.id === id)
   if (conv) {
     typingUsers.value.delete(conv.peerUserId ?? 0)
+    // Subscribe to group topic if this is a group conversation
+    if (conv.type === 'GROUP' && conv.groupId) {
+      wsClient.subscribeGroup(conv.groupId)
+    }
   }
 }
 
@@ -73,13 +82,12 @@ async function loadMessages(conversationId: string) {
   if (!conv) return
   messagesLoading.value = true
   try {
-    const params: Record<string, any> = { limit: 50 }
+    let res
     if (conv.type === "PRIVATE") {
-      params.peerUserId = conv.peerUserId
+      res = await api.get("/api/messages/private/" + conv.peerUserId, { params: { limit: 50 } })
     } else {
-      params.groupId = conv.groupId
+      res = await api.get("/api/messages/group/" + conv.groupId, { params: { limit: 50 } })
     }
-    const res = await api.get("/api/messages", { params })
     chatStore.setMessages(conversationId, res.data || [])
     // Send read receipt
     const msgs = res.data as Message[]
@@ -94,7 +102,7 @@ async function loadMessages(conversationId: string) {
   }
 }
 
-function sendMessage(content: string, replyToId?: number) {
+function sendMessage(content: string, replyToId?: number, messageType: string = "TEXT") {
   const conv = activeConv.value
   if (!conv) return
   const clientMsgId = crypto.randomUUID()
@@ -111,7 +119,7 @@ function sendMessage(content: string, replyToId?: number) {
   const optimistic: Message = {
     id: 0,
     type: conv.type,
-    messageType: "TEXT",
+    messageType: messageType as any,
     fromUserId: auth.userId,
     fromUsername: auth.username,
     toUserId: conv.peerUserId,
@@ -219,6 +227,83 @@ function scrollToMessage(messageId: number) {
   // The MessageList could implement scrollToMessage via ref; for now just close panel
 }
 
+async function loadMoreHistory() {
+  const convId = chatStore.activeConversationId
+  const conv = activeConv.value
+  if (!conv || messagesLoading.value) return
+  const msgs = chatStore.messagesMap.get(convId) || []
+  if (msgs.length === 0) return
+  const beforeId = msgs[0].id // oldest message ID
+  messagesLoading.value = true
+  try {
+    let res
+    if (conv.type === "PRIVATE") {
+      res = await api.get("/api/messages/private/" + conv.peerUserId, { params: { beforeId, limit: 50 } })
+    } else {
+      res = await api.get("/api/messages/group/" + conv.groupId, { params: { beforeId, limit: 50 } })
+    }
+    const older = res.data || []
+    if (older.length > 0) {
+      chatStore.setMessages(convId, [...older, ...msgs])
+    }
+  } catch (e) {
+    console.error("Failed to load history:", e)
+  } finally {
+    messagesLoading.value = false
+  }
+}
+
+function startVoiceCall() {
+  if (!activeConv.value || activeConv.value.type !== "PRIVATE") return
+  router.push("/call/" + activeConv.value.peerUserId + "?type=voice")
+}
+
+function startVideoCall() {
+  if (!activeConv.value || activeConv.value.type !== "PRIVATE") return
+  router.push("/call/" + activeConv.value.peerUserId + "?type=video")
+}
+
+function toggleSearch() {
+  // TODO: implement in-conversation search
+  console.log("Search in conversation")
+}
+
+function onEmojiSelect(emoji: string) {
+  showEmojiPicker.value = false
+  chatInputBarRef.value?.appendText(emoji)
+}
+
+async function onVoiceSend(blob: Blob) {
+  const conv = activeConv.value
+  if (!conv) return
+  try {
+    const formData = new FormData()
+    formData.append('file', blob, 'voice.webm')
+    const res = await api.post('/api/files/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    const fileUrl = res.data?.url || res.data?.fileUrl || ''
+    if (audioUrl) {
+      sendMessage(audioUrl)
+    }
+  } catch (e) {
+    console.error('Failed to upload voice message:', e)
+  }
+}
+
+function onFileSelect(file: File) {
+  const conv = activeConv.value
+  if (!conv) return
+  const formData = new FormData()
+  formData.append('file', file)
+  api.post('/api/messages/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  }).then(res => {
+    const fileUrl = res.data?.url || res.data?.fileUrl || ''
+    if (fileUrl) sendMessage(fileUrl)
+  }).catch(e => console.error('Failed to upload file:', e))
+}
+
 // WebSocket handlers
 function onWsPriv(data: any) {
   const msg = data as Message
@@ -226,18 +311,55 @@ function onWsPriv(data: any) {
     ? ["p", Math.min(msg.fromUserId, msg.toUserId!), Math.max(msg.fromUserId, msg.toUserId!)].join("-")
     : "g-" + msg.groupId
   chatStore.appendMessage(convId, msg)
+
+  // Auto-create conversation if it doesn't exist yet
+  const exists = chatStore.conversations.some(c => c.id === convId)
+  if (!exists) {
+    if (msg.type === "PRIVATE") {
+      chatStore.conversations.push({
+        id: convId,
+        type: "PRIVATE",
+        name: msg.fromUsername || "用户 " + msg.fromUserId,
+        isOnline: false,
+        peerUserId: msg.fromUserId,
+        lastMessage: msg.content,
+        lastMessageTime: msg.createdAt,
+        unreadCount: 1
+      })
+    } else if (msg.type === "GROUP" && msg.groupId) {
+      chatStore.conversations.push({
+        id: convId,
+        type: "GROUP",
+        name: "群组 " + msg.groupId,
+        groupId: msg.groupId,
+        lastMessage: msg.content,
+        lastMessageTime: msg.createdAt,
+        unreadCount: 1
+      })
+    }
+  } else {
+    // Update last message on existing conversation
+    const conv = chatStore.conversations.find(c => c.id === convId)
+    if (conv) {
+      conv.lastMessage = msg.content
+      conv.lastMessageTime = msg.createdAt
+      if (convId !== chatStore.activeConversationId) {
+        conv.unreadCount = (conv.unreadCount || 0) + 1
+      }
+    }
+  }
 }
 
 function onWsTyping(data: WsTypingPayload) {
   const key = data.chatType === "PRIVATE" ? data.userId : data.chatId
   const users = typingUsers.value.get(key) || []
-  if (!users.includes("User " + data.userId)) {
-    users.push("User " + data.userId)
+  if (!users.includes("用户 " + data.userId)) {
+    users.push("用户 " + data.userId)
     typingUsers.value.set(key, [...users])
   }
   setTimeout(() => {
     const current = typingUsers.value.get(key) || []
-    typingUsers.value.set(key, current.filter(u => u !== "User " + data.userId))
+    typingUsers.value.set(key, current.filter(u => u !== "用户 " + data.userId))
   }, 3000)
 }
 
@@ -253,14 +375,25 @@ function onWsReaction(data: WsReactionPayload) {
 
 function onWsRead(data: WsReadPayload) {
   for (const [convId, msgs] of chatStore.messagesMap.entries()) {
+    let changed = false
     for (const msg of msgs) {
       if (data.messageIds.includes(msg.id)) {
         if (!msg.readBy.some(r => r.userId === data.readByUserId)) {
           msg.readBy.push({ userId: data.readByUserId, readAt: new Date().toISOString() })
+          changed = true
         }
       }
     }
+    // Force Vue reactivity by re-setting the messages array
+    if (changed) {
+      chatStore.setMessages(convId, [...msgs])
+    }
   }
+}
+
+function onWsGroup(data: any) {
+  // Group messages arrive via /topic/group.{id} and carry same message shape
+  onWsPriv(data)
 }
 
 function onWsNotification(data: WsNotificationPayload) {
@@ -269,29 +402,76 @@ function onWsNotification(data: WsNotificationPayload) {
 }
 
 onMounted(async () => {
-  // Fetch conversations
+  // Fetch friends and groups, build conversation list
   try {
-    const res = await api.get("/api/conversations")
-    chatStore.setConversations(res.data || [])
-    // Animate conversation items after load
+    const [friendsRes, groupsRes] = await Promise.all([
+      api.get("/api/friends"),
+      api.get("/api/groups")
+    ])
+    contactsStore.setFriends(friendsRes.data || [])
+    contactsStore.setGroups(groupsRes.data || [])
+
+    // Build conversations from friends + groups
+    const convs: any[] = []
+    for (const f of friendsRes.data || []) {
+      const myId = auth.userId
+      convs.push({
+        id: "p-" + Math.min(myId, f.id) + "-" + Math.max(myId, f.id),
+        type: "PRIVATE",
+        name: f.username,
+        avatarUrl: f.avatarUrl,
+        isOnline: f.isOnline,
+        peerUserId: f.id,
+        lastMessage: "",
+        lastMessageTime: "",
+        unreadCount: 0
+      })
+    }
+    for (const g of groupsRes.data || []) {
+      convs.push({
+        id: "g-" + g.id,
+        type: "GROUP",
+        name: g.name,
+        avatarUrl: g.avatarUrl,
+        groupId: g.id,
+        memberCount: g.memberCount,
+        lastMessage: "",
+        lastMessageTime: "",
+        unreadCount: 0
+      })
+    }
+    chatStore.setConversations(convs)
+
+    // Subscribe to all group WebSocket topics
+    for (const g of groupsRes.data || []) {
+      wsClient.subscribeGroup(g.id)
+    }
+
+    // If navigated from contacts with activeConversationId, load its messages
+    if (chatStore.activeConversationId) {
+      loadMessages(chatStore.activeConversationId)
+    }
+
     setTimeout(() => {
-      gsap.from('.conversation-item', { x: -20, opacity: 0, duration: 0.3, stagger: 0.05, ease: 'power2.out' })
+      gsap.from('.conversation-item', {
+        rotateX: 15,
+        z: -50,
+        opacity: 0,
+        transformPerspective: 600,
+        transformOrigin: 'center bottom',
+        duration: 0.4,
+        stagger: 0.05,
+        ease: 'power2.out'
+      })
     }, 50)
   } catch (e) {
-    console.error("Failed to fetch conversations:", e)
-  }
-
-  // Fetch friends for contacts store
-  try {
-    const res = await api.get("/api/friends")
-    contactsStore.setFriends(res.data || [])
-  } catch (e) {
-    console.error("Failed to fetch friends:", e)
+    console.error("Failed to fetch contacts:", e)
   }
 
   // Connect WebSocket
   wsClient.connect()
   wsClient.on("priv", onWsPriv)
+  wsClient.on("group", onWsGroup)
   wsClient.on("typing", onWsTyping)
   wsClient.on("reaction", onWsReaction)
   wsClient.on("read", onWsRead)
@@ -300,6 +480,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   wsClient.off("priv", onWsPriv)
+  wsClient.off("group", onWsGroup)
   wsClient.off("typing", onWsTyping)
   wsClient.off("reaction", onWsReaction)
   wsClient.off("read", onWsRead)
@@ -320,23 +501,34 @@ onBeforeUnmount(() => {
           :name="activeConv.name"
           :is-online="activeConv.isOnline"
           :is-group="activeConv.type === 'GROUP'"
+          :member-count="activeConv.memberCount"
+          @call="startVoiceCall"
+          @video-call="startVideoCall"
+          @search="toggleSearch"
           @pins="pinnedVisible = true"
         />
         <MessageList
           :messages="activeMessages"
           :current-user-id="auth.userId"
           :loading="messagesLoading"
-          @load-more="() => {}"
+          @load-more="loadMoreHistory"
           @context-menu="onContextMenu"
           @reaction-toggle="onReactionToggle"
         />
         <TypingIndicator :usernames="currentTypingUsers" />
         <ChatInputBar
+          ref="chatInputBarRef"
           :reply-to="replyTo"
           @send="sendMessage"
           @typing="sendTyping"
           @cancel-reply="replyTo = null"
+          @emoji-click="showEmojiPicker = !showEmojiPicker"
+          @file-select="onFileSelect"
+          @voice-send="onVoiceSend"
         />
+        <div v-if="showEmojiPicker" class="emoji-picker-overlay" @click.self="showEmojiPicker = false">
+          <AkEmojiPicker @select="onEmojiSelect" />
+        </div>
       </template>
       <div v-else class="chat-empty">
         <div class="empty-icon">💬</div>

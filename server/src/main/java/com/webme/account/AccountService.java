@@ -18,11 +18,12 @@ public AccountService(UserRepository u,FriendLinkRepository f,GroupMemberReposit
 public MeProfileDto getProfile(Long userId){
 User u=userRepo.findById(userId).orElseThrow();
 MeProfileDto d=new MeProfileDto();d.setId(u.getId());d.setUsername(u.getUsername());d.setRole(u.getRole().name());
-d.setAvatarUrl(u.getAvatarUrl());d.setBio(u.getBio());d.setStatusMessage(u.getStatusMessage());return d;}
+d.setAvatarUrl(u.getAvatarUrl());d.setBio(u.getBio());d.setStatusMessage(u.getStatusMessage());
+d.setFriendCount(friendRepo.countByOwnerUserId(userId));d.setGroupCount(groupRepo.countByUserId(userId));return d;}
 
 public MyStatsDto getStats(Long userId){
 MyStatsDto d=new MyStatsDto();
-d.setFriendCount(friendRepo.countByOwnerUserId(userId));return d;}
+d.setFriendCount(friendRepo.countByOwnerUserId(userId));d.setGroupCount(groupRepo.countByUserId(userId));return d;}
 
 public void changePassword(Long userId,ChangePasswordRequest req){
 User u=userRepo.findById(userId).orElseThrow();

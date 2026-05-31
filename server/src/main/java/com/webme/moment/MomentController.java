@@ -18,15 +18,18 @@ public class MomentController {
         Moment m = service.createMoment(me.getId(), body.get("content"), body.get("images"), body.getOrDefault("privacy", "FRIENDS"));
         return ResponseEntity.ok(Map.of("id", m.getId()));
     }
-    @GetMapping("/feed")
+    @GetMapping
     public ResponseEntity<?> feed(@AuthenticationPrincipal User me, @RequestParam(defaultValue = "20") int limit) {
         List<Moment> moments = service.getFeed(me.getId(), limit);
         List<Map<String, Object>> result = new ArrayList<>();
         for (Moment m : moments) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", m.getId()); item.put("userId", m.getUserId()); item.put("content", m.getContent());
+            item.put("privacy", m.getPrivacy()); item.put("createdAt", m.getCreatedAt() != null ? m.getCreatedAt().toString() : "");
+            item.put("images", m.getImages() != null ? m.getImagesAsList() : List.of());
             item.put("likeCount", service.getLikeCount(m.getId())); item.put("isLiked", service.isLiked(m.getId(), me.getId()));
-            userRepo.findById(m.getUserId()).ifPresent(u -> { item.put("username", u.getUsername()); });
+            item.put("commentCount", service.getCommentCount(m.getId()));
+            userRepo.findById(m.getUserId()).ifPresent(u -> { item.put("username", u.getUsername()); item.put("avatarUrl", u.getAvatarUrl()); });
             result.add(item);
         }
         return ResponseEntity.ok(result);

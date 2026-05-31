@@ -7,6 +7,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 @Entity
 @Table(name = "moments")
@@ -73,5 +76,19 @@ public class Moment {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public List<String> getImagesAsList() {
+        if (images == null || images.isBlank()) return Collections.emptyList();
+        try {
+            // Simple JSON array parse: ["url1","url2"]
+            String trimmed = images.trim();
+            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                trimmed = trimmed.substring(1, trimmed.length() - 1);
+                if (trimmed.isBlank()) return Collections.emptyList();
+                return Arrays.stream(trimmed.split(",")).map(s -> s.trim().replace("\"", "")).filter(s -> !s.isEmpty()).toList();
+            }
+            return Arrays.asList(images.split(","));
+        } catch (Exception e) { return Collections.emptyList(); }
     }
 }

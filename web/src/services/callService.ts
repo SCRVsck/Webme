@@ -7,6 +7,7 @@ interface CallCallbacks {
   onRemoteStream?: (stream: MediaStream) => void
   onCallEnded?: () => void
   onCallRejected?: () => void
+  onIncomingCall?: (callerId: number, callerName: string, callType: CallType, offer: RTCSessionDescriptionInit) => void
 }
 
 class CallService {
@@ -16,6 +17,12 @@ class CallService {
   private screenStream: MediaStream | null = null
   private callType: CallType = 'voice'
   private callbacks: CallCallbacks = {}
+  private pendingOffer: RTCSessionDescriptionInit | null = null
+  private pendingCallerId: number | null = null
+  private pendingCallerName: string = ''
+  private pendingCallType: CallType = 'voice'
+  private peerUserId: number | null = null
+  private callId: string | null = null
 
   private readonly iceServers: RTCConfiguration = {
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
@@ -27,12 +34,32 @@ class CallService {
 
   private handleWsEvents() {
     wsClient.on('call', (data: any) => {
-      if (data.type === 'offer') this.handleOffer(data.offer)
-      else if (data.type === 'answer') this.handleAnswer(data.answer)
-      else if (data.type === 'ice-candidate') this.handleIceCandidate(data.candidate)
-      else if (data.type === 'end') { this.callbacks.onCallEnded?.(); this.cleanup() }
-      else if (data.type === 'reject') { this.callbacks.onCallRejected?.(); this.cleanup() }
+      if (data.type === 'offer') {
+        const auth = useAuthStore()
+        if (data.callerId === auth.userId) return
+        this.pendingOffer = data.sdp
+        this.pendingCallerId = data.callerId
+        this.pendingCallerName = '用户 ' + data.callerId
+        this.pendingCallType = data.callType || 'voice'
+        this.callId = data.callId || null
+        this.callbacks.onIncomingCall?.(data.callerId, this.pendingCallerName, this.pendingCallType, data.sdp)
+      } else if (data.type === 'answer') {
+        this.handleAnswer(data.sdp)
+      } else if (data.type === 'ice-candidate') {
+        this.handleIceCandidate(data.candidate)
+      } else if (data.type === 'end') {
+        this.callbacks.onCallEnded?.()
+        this.cleanup()
+      } else if (data.type === 'reject') {
+        this.callbacks.onCallRejected?.()
+        this.cleanup()
+      }
     })
+  }
+
+  getPendingCall() {
+    if (!this.pendingOffer) return null
+    return { callerId: this.pendingCallerId, callerName: this.pendingCallerName, callType: this.pendingCallType }
   }
 
   createPeerConnection(): RTCPeerConnection {
@@ -45,12 +72,11 @@ class CallService {
     }
 
     this.peerConnection.onicecandidate = (event) => {
-      if (event.candidate) {
-        const auth = useAuthStore()
-        wsClient.sendCallSignal('/app/call/signal', {
-          type: 'ice-candidate',
-          candidate: event.candidate,
-          senderId: auth.userId
+      if (event.candidate && this.peerUserId) {
+        wsClient.send('/app/call/ice-candidate', {
+          targetUserId: this.peerUserId,
+          callId: this.callId,
+          candidate: event.candidate
         })
       }
     }
@@ -60,11 +86,27 @@ class CallService {
 
   async initiateCall(calleeId: number, callType: CallType) {
     this.callType = callType
+    this.peerUserId = calleeId
     const constraints: MediaStreamConstraints = {
       audio: true,
       video: callType === 'video'
     }
-    this.localStream = await navigator.mediaDevices.getUserMedia(constraints)
+    try {
+      this.localStream = await navigator.mediaDevices.getUserMedia(constraints)
+    } catch (err: any) {
+      if (err.name === 'NotAllowedError') {
+        console.error('[CallService] getUserMedia denied: user blocked camera/microphone permission')
+      } else if (err.name === 'NotFoundError') {
+        console.error('[CallService] getUserMedia failed: no camera or microphone found')
+      } else if (err.name === 'NotReadableError') {
+        console.error('[CallService] getUserMedia failed: device is already in use or hardware error')
+      } else if (err.name === 'OverconstrainedError') {
+        console.error('[CallService] getUserMedia failed: constraints cannot be satisfied', err.constraint)
+      } else {
+        console.error('[CallService] getUserMedia failed:', err.name, err.message)
+      }
+      throw err
+    }
     const pc = this.createPeerConnection()
     this.localStream.getTracks().forEach(track => pc.addTrack(track, this.localStream!))
 
@@ -72,29 +114,57 @@ class CallService {
     await pc.setLocalDescription(offer)
 
     const auth = useAuthStore()
-    wsClient.sendCallSignal('/app/call/signal', {
-      type: 'offer',
-      offer,
+    this.callId = crypto.randomUUID()
+    console.log('[CallService] Sending offer to callee', calleeId);
+    wsClient.send('/app/call/offer', {
       calleeId,
-      senderId: auth.userId,
-      callType
+      callType,
+      sdp: offer,
+      callerId: auth.userId,
+      callId: this.callId
     })
   }
 
   getLocalStream(): MediaStream | null { return this.localStream }
 
-  async handleOffer(offer: RTCSessionDescriptionInit) {
+  async acceptPendingCall() {
+    if (!this.pendingOffer) return
+    this.callType = this.pendingCallType
+    this.peerUserId = this.pendingCallerId
+    // Get local media for callee — must throw on failure so caller knows to stop waiting
+    try {
+      this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: this.callType === 'video' })
+    } catch (err: any) {
+      if (err.name === 'NotAllowedError') {
+        console.error('[CallService] getUserMedia denied: user blocked camera/microphone permission')
+      } else if (err.name === 'NotFoundError') {
+        console.error('[CallService] getUserMedia failed: no camera or microphone found')
+      } else if (err.name === 'NotReadableError') {
+        console.error('[CallService] getUserMedia failed: device is already in use or hardware error')
+      } else if (err.name === 'OverconstrainedError') {
+        console.error('[CallService] getUserMedia failed: constraints cannot be satisfied', err.constraint)
+      } else {
+        console.error('[CallService] getUserMedia failed:', err.name, err.message)
+      }
+      throw err
+    }
     const pc = this.createPeerConnection()
-    await pc.setRemoteDescription(new RTCSessionDescription(offer))
-    this.localStream?.getTracks().forEach(track => pc.addTrack(track, this.localStream!))
+    await pc.setRemoteDescription(new RTCSessionDescription(this.pendingOffer))
+    this.localStream.getTracks().forEach(track => pc.addTrack(track, this.localStream!))
     const answer = await pc.createAnswer()
     await pc.setLocalDescription(answer)
-    const auth = useAuthStore()
-    wsClient.sendCallSignal('/app/call/signal', {
-      type: 'answer',
-      answer,
-      senderId: auth.userId
+    wsClient.send('/app/call/answer', {
+      callerId: this.pendingCallerId,
+      callId: this.callId,
+      sdp: answer
     })
+    this.pendingOffer = null
+  }
+
+  rejectPendingCall() {
+    if (!this.pendingOffer) return
+    wsClient.send('/app/call/reject', { callerId: this.pendingCallerId, callId: this.callId })
+    this.pendingOffer = null
   }
 
   async handleAnswer(answer: RTCSessionDescriptionInit) {
@@ -108,8 +178,9 @@ class CallService {
   }
 
   endCall() {
-    const auth = useAuthStore()
-    wsClient.sendCallSignal('/app/call/signal', { type: 'end', senderId: auth.userId })
+    if (this.peerUserId) {
+      wsClient.send('/app/call/end', { targetUserId: this.peerUserId, callId: this.callId })
+    }
     this.cleanup()
   }
 
@@ -148,7 +219,7 @@ class CallService {
     } catch { return null }
   }
 
-  setCallbacks(callbacks: CallCallbacks) { this.callbacks = callbacks }
+  setCallbacks(callbacks: CallCallbacks) { this.callbacks = { ...this.callbacks, ...callbacks } }
 
   private cleanup() {
     this.localStream?.getTracks().forEach(t => t.stop())
@@ -158,6 +229,9 @@ class CallService {
     this.remoteStream = null
     this.screenStream = null
     this.peerConnection = null
+    this.pendingOffer = null
+    this.peerUserId = null
+    this.callId = null
   }
 }
 

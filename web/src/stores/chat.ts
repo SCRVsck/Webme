@@ -9,11 +9,21 @@ export const useChatStore = defineStore("chat", () => {
 
   function setActiveConversation(id: string) { activeConversationId.value = id }
 
+  function normalizeMessage(msg: Message): Message {
+    return {
+      ...msg,
+      reactions: msg.reactions ?? [],
+      readBy: msg.readBy ?? [],
+      isPinned: msg.isPinned ?? false,
+    }
+  }
+
   function appendMessage(conversationId: string, message: Message) {
+    const normalized = normalizeMessage(message)
     const msgs = messagesMap.value.get(conversationId) || []
-    const idx = msgs.findIndex(m => m.clientMsgId === message.clientMsgId)
-    if (idx >= 0) msgs[idx] = { ...msgs[idx], ...message }
-    else msgs.push(message)
+    const idx = msgs.findIndex(m => m.clientMsgId === normalized.clientMsgId)
+    if (idx >= 0) msgs[idx] = { ...msgs[idx], ...normalized }
+    else msgs.push(normalized)
     messagesMap.value.set(conversationId, [...msgs])
   }
 

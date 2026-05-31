@@ -7,7 +7,16 @@ import AccountSettings from '../components/settings/AccountSettings.vue'
 import gsap from 'gsap'
 
 onMounted(() => {
-  gsap.from('.settings-section', { x: 30, opacity: 0, duration: 0.4, stagger: 0.1, ease: 'power2.out' })
+  gsap.from('.settings-section', {
+    rotateY: 20,
+    z: -80,
+    opacity: 0,
+    transformPerspective: 800,
+    transformOrigin: 'right center',
+    duration: 0.5,
+    stagger: 0.1,
+    ease: 'power2.out'
+  })
 })
 </script>
 

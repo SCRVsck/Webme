@@ -1,11 +1,48 @@
 <script setup lang="ts">
 import { useAuthStore } from "./stores/auth"
 import { useThemeStore } from "./stores/theme"
-import { computed } from "vue"
+import { computed, ref, onMounted } from "vue"
+import { useRouter } from "vue-router"
+import { callService } from "./services/callService"
+import { wsClient } from "./services/wsClient"
+import CallOverlay from "./components/call/CallOverlay.vue"
 
 const auth = useAuthStore()
 const themeStore = useThemeStore()
+const router = useRouter()
 const showLayout = computed(() => auth.isAuthenticated)
+
+// Incoming call state
+const incomingCallVisible = ref(false)
+const incomingCallerName = ref('')
+const incomingCallType = ref('voice')
+
+onMounted(() => {
+  if (auth.isAuthenticated) {
+    wsClient.connect()
+    callService.setCallbacks({
+      onIncomingCall(callerId, callerName, callType) {
+        incomingCallerName.value = callerName
+        incomingCallType.value = callType
+        incomingCallVisible.value = true
+      },
+      onCallEnded() { incomingCallVisible.value = false },
+      onCallRejected() { incomingCallVisible.value = false }
+    })
+  }
+})
+
+function acceptIncomingCall() {
+  incomingCallVisible.value = false
+  const pending = callService.getPendingCall()
+  const callerId = pending?.callerId || 0
+  router.push('/call/' + callerId + '?type=' + encodeURIComponent(incomingCallType.value) + '&incoming=true&name=' + encodeURIComponent(incomingCallerName.value))
+}
+
+function rejectIncomingCall() {
+  incomingCallVisible.value = false
+  callService.rejectPendingCall()
+}
 </script>
 
 <template>
@@ -27,6 +64,9 @@ const showLayout = computed(() => auth.isAuthenticated)
           <router-link to="/settings" class="nav-item" active-class="active">
             <span class="nav-icon">⚙️</span><span class="nav-label">设置</span>
           </router-link>
+          <router-link v-if="auth.isAdmin" to="/admin" class="nav-item" active-class="active">
+            <span class="nav-icon">🛡️</span><span class="nav-label">管理</span>
+          </router-link>
         </nav>
         <div class="sidebar-user">
           <button class="nav-item theme-toggle" @click="themeStore.toggleTheme()" :title="themeStore.theme === 'dark' ? '切换浅色' : '切换深色'">
@@ -39,13 +79,27 @@ const showLayout = computed(() => auth.isAuthenticated)
         </div>
       </aside>
       <main class="app-main">
-        <router-view v-slot="{ Component }">
-          <transition name="page" mode="out-in">
-            <component :is="Component" />
-          </transition>
+        <router-view v-slot="{ Component, route }">
+          <template v-if="route.path.startsWith('/call')">
+            <component :is="Component" :key="route.fullPath" />
+          </template>
+          <template v-else>
+            <transition name="page-3d" mode="out-in">
+              <component :is="Component" />
+            </transition>
+          </template>
         </router-view>
       </main>
     </div>
+
+    <!-- Incoming Call Overlay -->
+    <CallOverlay
+      :visible="incomingCallVisible"
+      :caller-name="incomingCallerName"
+      :call-type="incomingCallType"
+      @accept="acceptIncomingCall"
+      @reject="rejectIncomingCall"
+    />
   </div>
 </template>
 
@@ -64,10 +118,13 @@ const showLayout = computed(() => auth.isAuthenticated)
 .nav-label { font-size: 11px; line-height: 1; }
 .sidebar-user { margin-top: auto; display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .app-main { flex: 1; height: 100%; overflow: hidden; }
-.page-enter-active { transition: all 0.3s ease-out; }
-.page-leave-active { transition: all 0.2s ease-in; }
-.page-enter-from { opacity: 0; transform: translateY(16px); }
-.page-leave-to { opacity: 0; transform: scale(0.98); }
+.page-3d-enter-active { transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
+.page-3d-leave-active { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+.page-3d-enter-from { opacity: 0; transform: perspective(1000px) rotateY(-15deg) translateZ(-100px); }
+.page-3d-leave-to { opacity: 0; transform: perspective(1000px) rotateY(15deg) translateZ(-100px); }
+.page-fade-enter-active { transition: opacity 0.2s ease-out; }
+.page-fade-leave-active { transition: opacity 0.15s ease-in; }
+.page-fade-enter-from, .page-fade-leave-to { opacity: 0; }
 @media (max-width: 768px) {
   .app-sidebar { width: 100%; height: 56px; flex-direction: row; position: fixed; bottom: 0; left: 0; z-index: 100; border-right: none; border-top: 1px solid var(--border-color); padding: 0 16px; }
   .sidebar-logo, .sidebar-user { display: none; }

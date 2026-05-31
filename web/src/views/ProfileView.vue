@@ -13,21 +13,31 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const profile = ref<{ username: string; bio: string; statusMessage: string; friendCount: number; groupCount: number } | null>(null)
-const isOwnProfile = computed(() => Number(route.params.id) === auth.userId)
+const isOwnProfile = computed(() => route.params.id === 'me' || Number(route.params.id) === auth.userId)
 const isEditing = ref(false)
 const editBio = ref('')
 const editStatus = ref('')
 const saving = ref(false)
+const error = ref('')
 
 async function fetchProfile() {
+  error.value = ''
   try {
-    const url = isOwnProfile.value ? '/api/account/profile' : '/api/users/' + route.params.id + '/profile'
+    const id = isOwnProfile.value ? auth.userId : route.params.id
+    const url = isOwnProfile.value ? '/api/account/profile' : '/api/users/' + id + '/profile'
     const res = await api.get(url)
-    profile.value = res.data
-  } catch { profile.value = null }
+    profile.value = { username: '', bio: '', statusMessage: '', friendCount: 0, groupCount: 0, ...res.data }
+  } catch { profile.value = null; error.value = '加载资料失败' }
   // GSAP animations after profile loads
   setTimeout(() => {
-    gsap.from('.profile-avatar', { scale: 0.8, opacity: 0, duration: 0.5, ease: 'power2.out' })
+    gsap.from('.profile-avatar', {
+      rotateY: 180,
+      z: -100,
+      opacity: 0,
+      transformPerspective: 600,
+      duration: 0.8,
+      ease: 'power3.out'
+    })
     gsap.from('.profile-info, .bio-section, .stats-row, .actions', { x: -30, opacity: 0, duration: 0.4, stagger: 0.1, delay: 0.2, ease: 'power2.out' })
   }, 50)
 }
@@ -43,7 +53,7 @@ async function saveProfile() {
   if (!profile.value) return
   saving.value = true
   try {
-    await api.put('/api/users/me/profile', { bio: editBio.value, statusMessage: editStatus.value })
+    await api.put('/api/account/profile', { bio: editBio.value, statusMessage: editStatus.value })
     profile.value.bio = editBio.value
     profile.value.statusMessage = editStatus.value
     isEditing.value = false
@@ -60,6 +70,7 @@ onMounted(fetchProfile)
     <div class="profile-header glass-panel">
       <h2>个人资料</h2>
     </div>
+    <div v-if="error" class="error-banner">{{ error }}</div>
     <div class="profile-content" v-if="profile">
       <AkPanel class="profile-card">
         <div class="profile-top">
@@ -130,4 +141,5 @@ onMounted(fetchProfile)
 .stat-value { font-size:20px;font-weight:700;color:var(--accent-cyan); }
 .stat-label { font-size:12px;color:var(--text-muted);letter-spacing:1px; }
 .actions { display:flex;gap:12px; }
+.error-banner { padding:12px 24px;background:rgba(255,68,68,0.1);color:var(--color-error);font-size:13px;text-align:center; }
 </style>

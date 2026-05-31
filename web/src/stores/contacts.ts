@@ -1,7 +1,7 @@
 import { defineStore } from "pinia"
 import { ref } from "vue"
 
-export interface FriendItem { id: number; username: string; avatarUrl?: string; isOnline: boolean; statusMessage?: string }
+export interface FriendItem { id: number; username: string; avatarUrl?: string; bio?: string; statusMessage?: string; isOnline: boolean }
 export interface GroupItem { id: number; name: string; avatarUrl?: string; memberCount: number; description?: string }
 
 export const useContactsStore = defineStore("contacts", () => {

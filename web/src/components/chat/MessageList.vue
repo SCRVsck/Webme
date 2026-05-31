@@ -19,7 +19,10 @@ const emit = defineEmits<{
 const scrollContainer = ref<HTMLElement | null>(null)
 const sentinelRef = ref<HTMLElement | null>(null)
 const isUserScrolledUp = ref(false)
+const isPrependingOlder = ref(false)
+let lastFirstMsgId: string | number | undefined = undefined
 let observer: IntersectionObserver | null = null
+const animatedMsgIds = new Set<string | number>()
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr)
@@ -46,6 +49,10 @@ const groupedMessages = computed(() => {
   return groups
 })
 
+const msgKey = (m: Message) => m.id || m.clientMsgId
+
+const visibleMsgIds = computed(() => props.messages.map(m => msgKey(m)).filter(id => id != null))
+
 function scrollToBottom(smooth = true) {
   if (!scrollContainer.value) return
   scrollContainer.value.scrollTo({
@@ -54,15 +61,55 @@ function scrollToBottom(smooth = true) {
   })
 }
 
+watch(isPrependingOlder, (val) => {
+  if (!val || !scrollContainer.value) return
+  const el = scrollContainer.value
+  const prevHeight = el.scrollHeight
+  nextTick(() => {
+    const heightDiff = el.scrollHeight - prevHeight
+    el.scrollTop += heightDiff
+    isPrependingOlder.value = false
+  })
+})
+
 function onScroll() {
   if (!scrollContainer.value) return
   const el = scrollContainer.value
   isUserScrolledUp.value = el.scrollHeight - el.scrollTop - el.clientHeight > 100
 }
 
+function isMsgNew(m: Message): boolean {
+  const key = msgKey(m)
+  return key != null && !animatedMsgIds.has(key)
+}
+
 watch(() => props.messages.length, (newLen, oldLen) => {
-  if (!isUserScrolledUp.value || (oldLen === 0 && newLen > 0)) {
+  if (oldLen === 0 && newLen > 0) {
+    // Initial load of a conversation: scroll to bottom and mark all as animated
     nextTick(() => scrollToBottom(false))
+    for (const m of props.messages) {
+      const key = msgKey(m)
+      if (key != null) animatedMsgIds.add(key)
+    }
+    lastFirstMsgId = props.messages.length > 0 ? msgKey(props.messages[0]) : undefined
+    return
+  }
+
+  // Detect if older messages were prepended (first message changed)
+  const curFirstId = props.messages.length > 0 ? msgKey(props.messages[0]) : undefined
+  if (curFirstId !== lastFirstMsgId && newLen > oldLen && oldLen > 0) {
+    isPrependingOlder.value = true
+    // Mark prepended messages as already animated (they are history, not new)
+    for (const m of props.messages) {
+      const key = msgKey(m)
+      if (key != null) animatedMsgIds.add(key)
+    }
+  }
+  lastFirstMsgId = curFirstId
+
+  // New messages appended at the end: scroll to bottom if user is at bottom
+  if (!isUserScrolledUp.value && !isPrependingOlder.value) {
+    nextTick(() => scrollToBottom())
   }
 })
 
@@ -100,6 +147,7 @@ function onBubbleContextMenu(message: Message, payload: { messageId: number; x: 
         :key="msg.id || msg.clientMsgId"
         :message="msg"
         :is-own="msg.fromUserId === currentUserId"
+        :is-new="isMsgNew(msg)"
         :current-user-id="currentUserId"
         @context-menu="(p) => onBubbleContextMenu(msg, p)"
         @reaction-toggle="(id, emoji) => emit('reactionToggle', id, emoji)"

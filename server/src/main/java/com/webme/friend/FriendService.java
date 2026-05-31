@@ -33,5 +33,15 @@ FriendLink a=new FriendLink();a.setOwnerUserId(fromUserId);a.setPeerUserId(toUse
 if(!linkRepo.existsByOwnerUserIdAndPeerUserId(toUserId,fromUserId)){
 FriendLink b=new FriendLink();b.setOwnerUserId(toUserId);b.setPeerUserId(fromUserId);linkRepo.save(b);}}
 
+public void declineRequest(Long requestId,Long toUserId){
+FriendRequest req=requestRepo.findById(requestId)
+.orElseThrow(()->new IllegalArgumentException("Request not found"));
+if(!req.getToUserId().equals(toUserId))throw new IllegalArgumentException("Not your request");
+requestRepo.delete(req);}
+
+public void removeFriend(Long userId,Long peerId){
+linkRepo.findByOwnerUserIdAndPeerUserId(userId,peerId).ifPresent(linkRepo::delete);
+linkRepo.findByOwnerUserIdAndPeerUserId(peerId,userId).ifPresent(linkRepo::delete);}
+
 public List<User> getFriends(Long userId){
 return linkRepo.findByOwnerUserId(userId).stream().map(l->userRepo.findById(l.getPeerUserId())).filter(Optional::isPresent).map(Optional::get).toList();}}

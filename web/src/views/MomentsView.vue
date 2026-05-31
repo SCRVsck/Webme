@@ -12,6 +12,11 @@ const composerContent = ref("")
 const composerLoading = ref(false)
 const feedLoading = ref(false)
 const feedRef = ref<HTMLElement | null>(null)
+const commentInputs = ref<Record<number, string>>({})
+const commentLoading = ref<Record<number, boolean>>({})
+const expandedComments = ref<Record<number, boolean>>({})
+const momentComments = ref<Record<number, any[]>>({})
+const commentsLoading = ref<Record<number, boolean>>({})
 
 onMounted(async () => {
   await loadFeed()
@@ -24,21 +29,38 @@ async function loadFeed() {
     const params: Record<string, any> = { limit: 20 }
     if (momentsStore.cursor) params.cursor = momentsStore.cursor
     const res = await api.get("/api/moments", { params })
-    const items = res.data?.items || res.data || []
+    const raw = res.data?.items || res.data || []
+    const items = raw.map((item: any) => ({
+      ...item,
+      images: item.images || [],
+      likeCount: item.likeCount ?? 0,
+      commentCount: item.commentCount ?? 0,
+      isLiked: item.isLiked ?? false,
+    }))
     if (momentsStore.cursor) {
       momentsStore.appendFeed(items)
     } else {
       momentsStore.setFeed(items)
     }
     momentsStore.cursor = res.data?.cursor || ""
-    momentsStore.hasMore = items.length >= 20
+    // Backend returns flat array without cursor, so stop after first load
+    momentsStore.hasMore = !!res.data?.cursor && items.length >= 20
   } catch (e) {
     console.error("Failed to load moments:", e)
   } finally {
     feedLoading.value = false
     // Animate moment cards after load
     setTimeout(() => {
-      gsap.from('.moment-card', { y: 50, opacity: 0, duration: 0.5, stagger: 0.1, ease: 'power2.out' })
+      gsap.from('.moment-card', {
+        rotateX: 20,
+        z: -100,
+        opacity: 0,
+        transformPerspective: 800,
+        transformOrigin: 'center bottom',
+        duration: 0.6,
+        stagger: 0.1,
+        ease: 'power2.out'
+      })
     }, 50)
   }
 }
@@ -80,6 +102,44 @@ function formatDate(dateStr: string) {
   if (diff < 3600000) return Math.floor(diff / 60000) + "分钟前"
   if (diff < 86400000) return Math.floor(diff / 3600000) + "小时前"
   return d.toLocaleDateString()
+}
+
+async function submitComment(momentId: number) {
+  const text = (commentInputs.value[momentId] || "").trim()
+  if (!text) return
+  commentLoading.value[momentId] = true
+  try {
+    await api.post(`/api/moments/${momentId}/comments`, { content: text })
+    commentInputs.value[momentId] = ""
+    // Refresh comment list and count
+    await loadComments(momentId)
+    // Update comment count in feed
+    const m = momentsStore.feed.find(item => item.id === momentId)
+    if (m) m.commentCount = (m.commentCount || 0) + 1
+  } catch (e) {
+    console.error("Comment failed:", e)
+  } finally {
+    commentLoading.value[momentId] = false
+  }
+}
+
+async function loadComments(momentId: number) {
+  commentsLoading.value[momentId] = true
+  try {
+    const res = await api.get(`/api/moments/${momentId}/comments`)
+    momentComments.value[momentId] = res.data || []
+  } catch (e) {
+    console.error("Load comments failed:", e)
+  } finally {
+    commentsLoading.value[momentId] = false
+  }
+}
+
+function toggleComments(momentId: number) {
+  expandedComments.value[momentId] = !expandedComments.value[momentId]
+  if (expandedComments.value[momentId] && !momentComments.value[momentId]) {
+    loadComments(momentId)
+  }
 }
 
 function onScroll(e: Event) {
@@ -135,7 +195,7 @@ function onScroll(e: Event) {
         <div class="card-content">
           <p>{{ moment.content }}</p>
           <div v-if="moment.images.length > 0" class="card-images">
-            <img v-for="(img, idx) in moment.images" :key="idx" :src="img" class="card-image" alt="Moment image" />
+            <img v-for="(img, idx) in moment.images" :key="idx" :src="img" class="card-image" alt="动态图片" />
           </div>
         </div>
         <div class="card-actions">
@@ -143,10 +203,34 @@ function onScroll(e: Event) {
             <span class="action-icon">{{ moment.isLiked ? '❤️' : '♡' }}</span>
             <span>{{ moment.likeCount || '' }}</span>
           </button>
-          <button class="action-btn">
+          <button class="action-btn" @click="toggleComments(moment.id)">
             <span class="action-icon">💬</span>
             <span>{{ moment.commentCount || '' }}</span>
           </button>
+        </div>
+        <!-- Comments section -->
+        <div v-if="expandedComments[moment.id]" class="comments-section">
+          <div v-if="commentsLoading[moment.id]" class="comments-loading">加载评论中...</div>
+          <div v-else>
+            <div v-for="c in (momentComments[moment.id] || [])" :key="c.id" class="comment-item">
+              <span class="comment-user">{{ c.username || '用户' }}</span>
+              <span class="comment-text">{{ c.content }}</span>
+            </div>
+            <div v-if="(momentComments[moment.id] || []).length === 0" class="comments-empty">暂无评论</div>
+          </div>
+          <div class="comment-input-row">
+            <input
+              v-model="commentInputs[moment.id]"
+              class="comment-input"
+              placeholder="写评论..."
+              @keydown.enter="submitComment(moment.id)"
+            />
+            <button
+              class="comment-submit"
+              :disabled="!(commentInputs[moment.id] || '').trim() || commentLoading[moment.id]"
+              @click="submitComment(moment.id)"
+            >发送</button>
+          </div>
         </div>
       </div>
 
@@ -322,5 +406,71 @@ function onScroll(e: Event) {
   padding: 20px;
   font-size: 13px;
   color: var(--text-muted);
+}
+.comments-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+}
+.comment-item {
+  display: flex;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+.comment-user {
+  font-weight: 600;
+  color: var(--accent-cyan);
+  flex-shrink: 0;
+}
+.comment-text {
+  color: var(--text-primary);
+}
+.comments-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 4px 0;
+}
+.comments-loading {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 4px 0;
+}
+.comment-input-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.comment-input {
+  flex: 1;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 6px 10px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: var(--font-family);
+}
+.comment-input:focus {
+  outline: none;
+  border-color: var(--accent-cyan);
+}
+.comment-input::placeholder {
+  color: var(--text-muted);
+}
+.comment-submit {
+  padding: 6px 14px;
+  background: var(--accent-cyan);
+  color: var(--bg-primary);
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-family);
+  cursor: pointer;
+}
+.comment-submit:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 </style>

@@ -10,7 +10,7 @@ const props = defineProps<{
   <div class="message-reply-preview">
     <div class="reply-bar"></div>
     <div class="reply-info">
-      <span class="reply-author">{{ replyToUsername || 'Message' }}</span>
+      <span class="reply-author">{{ replyToUsername || '消息' }}</span>
       <span class="reply-text">{{ replyToContent || '' }}</span>
     </div>
   </div>

@@ -1,15 +1,26 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue"
+import { useRouter } from "vue-router"
+import { useChatStore } from "../stores/chat"
 import api from "../services/api"
 import { useContactsStore } from "../stores/contacts"
+import { useAuthStore } from "../stores/auth"
 import { AkTabs, AkAvatar } from "../design-system"
 import gsap from "gsap"
 
 const contactsStore = useContactsStore()
+const authStore = useAuthStore()
+const router = useRouter()
+const chatStore = useChatStore()
 const activeTab = ref("friends")
 const searchQuery = ref("")
 const searchResults = ref<{ id: number; username: string; avatarUrl?: string }[]>([])
 const searchLoading = ref(false)
+const incomingRequests = ref<{ id: number; fromUserId: number; fromUsername: string; fromAvatarUrl?: string }[]>([])
+
+const createGroupName = ref("")
+const createGroupOpen = ref(false)
+const createGroupFriends = ref<number[]>([])
 
 const tabs = [
   { label: "好友", value: "friends" },
@@ -19,15 +30,25 @@ const tabs = [
 
 onMounted(async () => {
   try {
-    const [friendsRes, groupsRes] = await Promise.all([
+    const [friendsRes, groupsRes, reqsRes] = await Promise.all([
       api.get("/api/friends"),
       api.get("/api/groups"),
+      api.get("/api/friends/requests/incoming"),
     ])
     contactsStore.setFriends(friendsRes.data || [])
     contactsStore.setGroups(groupsRes.data || [])
-    // Animate contact cards after load
+    incomingRequests.value = reqsRes.data || []
     setTimeout(() => {
-      gsap.from('.contact-item', { x: -30, opacity: 0, duration: 0.4, stagger: 0.06, ease: 'power2.out' })
+      gsap.from('.contact-item', {
+        rotateY: -20,
+        z: -80,
+        opacity: 0,
+        transformPerspective: 800,
+        transformOrigin: 'left center',
+        duration: 0.5,
+        stagger: 0.06,
+        ease: 'power3.out'
+      })
     }, 50)
   } catch (e) {
     console.error("Failed to fetch contacts:", e)
@@ -39,7 +60,7 @@ async function searchUsers() {
   if (!q) { searchResults.value = []; return }
   searchLoading.value = true
   try {
-    const res = await api.get("/api/users/search", { params: { q } })
+    const res = await api.get("/api/users/search", { params: { q: searchQuery.value } })
     searchResults.value = res.data || []
   } catch (e) {
     console.error("Search failed:", e)
@@ -50,10 +71,82 @@ async function searchUsers() {
 
 async function sendFriendRequest(userId: number) {
   try {
-    await api.post("/api/friends/request", { targetUserId: userId })
+    await api.post("/api/friends/invite", { peerId: userId })
   } catch (e) {
     console.error("Friend request failed:", e)
   }
+}
+
+async function acceptRequest(requestId: number) {
+  try {
+    await api.post("/api/friends/requests/accept", { requestId })
+    incomingRequests.value = incomingRequests.value.filter(r => r.id !== requestId)
+    const friendsRes = await api.get("/api/friends")
+    contactsStore.setFriends(friendsRes.data || [])
+  } catch (e) {
+    console.error("Accept failed:", e)
+  }
+}
+
+async function declineRequest(requestId: number) {
+  try {
+    await api.post("/api/friends/requests/decline", { requestId })
+    incomingRequests.value = incomingRequests.value.filter(r => r.id !== requestId)
+  } catch (e) {
+    console.error("Decline failed:", e)
+  }
+}
+
+async function removeFriend(friendId: number) {
+  try {
+    await api.delete("/api/friends/" + friendId)
+    contactsStore.setFriends(contactsStore.friends.filter(f => f.id !== friendId))
+  } catch (e) {
+    console.error("Remove failed:", e)
+  }
+}
+
+async function createGroup() {
+  const name = createGroupName.value.trim()
+  if (!name) return
+  try {
+    await api.post("/api/groups", { name, memberIds: createGroupFriends.value })
+    createGroupName.value = ""
+    createGroupFriends.value = []
+    createGroupOpen.value = false
+    const groupsRes = await api.get("/api/groups")
+    contactsStore.setGroups(groupsRes.data || [])
+  } catch (e) {
+    console.error("Create group failed:", e)
+  }
+}
+
+async function leaveGroup(groupId: number) {
+  try {
+    await api.delete("/api/groups/" + groupId + "/members/" + authStore.userId)
+    contactsStore.setGroups(contactsStore.groups.filter(g => g.id !== groupId))
+  } catch (e) {
+    console.error("Leave group failed:", e)
+  }
+}
+
+function toggleGroupFriend(id: number) {
+  const idx = createGroupFriends.value.indexOf(id)
+  if (idx >= 0) createGroupFriends.value.splice(idx, 1)
+  else createGroupFriends.value.push(id)
+}
+
+function chatWithFriend(friendId: number) {
+  const myId = authStore.userId
+  const convId = 'p-' + Math.min(myId, friendId) + '-' + Math.max(myId, friendId)
+  chatStore.setActiveConversation(convId)
+  router.push('/chat')
+}
+
+function chatWithGroup(groupId: number) {
+  const convId = 'g-' + groupId
+  chatStore.setActiveConversation(convId)
+  router.push('/chat')
 }
 </script>
 
@@ -68,7 +161,23 @@ async function sendFriendRequest(userId: number) {
     <div class="contacts-content">
       <!-- Friends Tab -->
       <div v-if="activeTab === 'friends'" class="tab-content">
-        <div v-if="contactsStore.friends.length === 0" class="empty-state">
+        <!-- Incoming Requests -->
+        <div v-if="incomingRequests.length > 0" class="section-block">
+          <h3 class="section-title">待处理请求</h3>
+          <div class="contact-list">
+            <div v-for="req in incomingRequests" :key="req.id" class="contact-item">
+              <AkAvatar :name="req.fromUsername" :src="req.fromAvatarUrl" size="md" />
+              <div class="contact-info">
+                <span class="contact-name">{{ req.fromUsername }}</span>
+                <span class="contact-status">请求添加好友</span>
+              </div>
+              <button class="action-btn accept-btn" @click="acceptRequest(req.id)">接受</button>
+              <button class="action-btn decline-btn" @click="declineRequest(req.id)">拒绝</button>
+            </div>
+          </div>
+        </div>
+        <!-- Friends List -->
+        <div v-if="contactsStore.friends.length === 0 && incomingRequests.length === 0" class="empty-state">
           <p>暂无好友</p>
           <p class="sub">在"添加好友"中搜索用户</p>
         </div>
@@ -77,14 +186,28 @@ async function sendFriendRequest(userId: number) {
             <AkAvatar :name="friend.username" :src="friend.avatarUrl" :online="friend.isOnline" size="md" />
             <div class="contact-info">
               <span class="contact-name">{{ friend.username }}</span>
-              <span class="contact-status">{{ friend.statusMessage || (friend.isOnline ? "Online" : "Offline") }}</span>
+              <span class="contact-status">{{ friend.statusMessage || (friend.isOnline ? "在线" : "离线") }}</span>
             </div>
+            <div class="contact-actions"><button class="action-btn chat-btn" @click.stop="chatWithFriend(friend.id)">发消息</button><button class="action-btn decline-btn" @click.stop="removeFriend(friend.id)">删除</button></div>
           </div>
         </div>
       </div>
 
       <!-- Groups Tab -->
       <div v-if="activeTab === 'groups'" class="tab-content">
+        <div class="section-block">
+          <button class="search-btn" @click="createGroupOpen = !createGroupOpen">创建群组</button>
+        </div>
+        <div v-if="createGroupOpen" class="section-block create-group-form">
+          <input v-model="createGroupName" type="text" placeholder="群组名称..." class="search-input" />
+          <div v-if="contactsStore.friends.length > 0" class="friend-select-list">
+            <label v-for="f in contactsStore.friends" :key="f.id" class="friend-select-item">
+              <input type="checkbox" :checked="createGroupFriends.includes(f.id)" @change="toggleGroupFriend(f.id)" />
+              <span>{{ f.username }}</span>
+            </label>
+          </div>
+          <button class="search-btn" @click="createGroup">确认创建</button>
+        </div>
         <div v-if="contactsStore.groups.length === 0" class="empty-state">
           <p>暂无群组</p>
           <p class="sub">创建或加入群组开始使用</p>
@@ -94,8 +217,9 @@ async function sendFriendRequest(userId: number) {
             <AkAvatar :name="group.name" :src="group.avatarUrl" size="md" />
             <div class="contact-info">
               <span class="contact-name">{{ group.name }}</span>
-              <span class="contact-status">{{ group.memberCount }} members</span>
+              <span class="contact-status">{{ group.memberCount }} 成员</span>
             </div>
+            <div class="contact-actions"><button class="action-btn chat-btn" @click.stop="chatWithGroup(group.id)">进入聊天</button><button class="action-btn decline-btn" @click.stop="leaveGroup(group.id)">退出</button></div>
           </div>
         </div>
       </div>
@@ -113,7 +237,7 @@ async function sendFriendRequest(userId: number) {
           <button class="search-btn" @click="searchUsers">搜索</button>
         </div>
         <div v-if="searchLoading" class="empty-state">
-          <p>Searching...</p>
+          <p>搜索中...</p>
         </div>
         <div v-else-if="searchResults.length > 0" class="contact-list">
           <div v-for="user in searchResults" :key="user.id" class="contact-item">
@@ -161,6 +285,15 @@ async function sendFriendRequest(userId: number) {
 .tab-content {
   display: flex;
   flex-direction: column;
+}
+.section-block {
+  margin-bottom: 16px;
+}
+.section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 0 0 8px 0;
 }
 .empty-state {
   text-align: center;
@@ -257,5 +390,69 @@ async function sendFriendRequest(userId: number) {
 }
 .add-btn:hover {
   background: rgba(0, 240, 255, 0.1);
+}
+.action-btn {
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-family);
+  cursor: pointer;
+  transition: all 0.15s;
+  flex-shrink: 0;
+  border: none;
+}
+.accept-btn {
+  background: var(--accent-cyan);
+  color: var(--bg-primary);
+}
+.decline-btn {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+}
+.chat-btn {
+  background: var(--accent-cyan);
+  color: var(--bg-primary);
+  padding: 4px 12px;
+  border: none;
+}
+.chat-btn:hover {
+  opacity: 0.8;
+}
+.contact-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.decline-btn:hover {
+  border-color: #f44;
+  color: #f44;
+}
+.create-group-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-hover);
+}
+.friend-select-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+.friend-select-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.friend-select-item input[type="checkbox"] {
+  accent-color: var(--accent-cyan);
 }
 </style>

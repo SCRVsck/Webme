@@ -14,7 +14,6 @@ async function changePassword() {
 
 <template>
   <div class="account-settings">
-    <h4>账户</h4>
     <div class="form-group">
       <label>当前密码</label>
       <input v-model="currentPassword" type="password" placeholder="请输入当前密码" />
@@ -31,7 +30,6 @@ async function changePassword() {
 
 <style scoped>
 .account-settings { padding:16px; }
-h4 { font-size:15px;font-weight:600;color:var(--text-primary);margin-bottom:12px; }
 .form-group { margin-bottom:12px; }
 .form-group label { display:block;font-size:12px;color:var(--text-secondary);margin-bottom:4px;letter-spacing:1px; }
 .form-group input { width:100%;background:var(--bg-input);border:1px solid var(--border-color);border-radius:4px;padding:10px 12px;color:var(--text-primary);font-family:var(--font-family); }

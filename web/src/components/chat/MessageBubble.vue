@@ -5,10 +5,12 @@ import DOMPurify from 'dompurify'
 import type { Message } from '../../types'
 import MessageReply from './MessageReply.vue'
 import MessageReactions from './MessageReactions.vue'
+import VoiceMessage from './VoiceMessage.vue'
 
 const props = defineProps<{
   message: Message
   isOwn: boolean
+  isNew?: boolean
   currentUserId: number
 }>()
 
@@ -28,6 +30,7 @@ const isDeleted = computed(() => !!props.message.deletedAt)
 const isEdited = computed(() => !!props.message.editedAt)
 const isForwarded = computed(() => !!props.message.forwardedFrom)
 const hasReply = computed(() => !!props.message.replyToId)
+const isVoice = computed(() => props.message.messageType === 'VOICE')
 
 const readStatus = computed(() => {
   if (!props.isOwn) return ''
@@ -47,7 +50,7 @@ function onContextMenu(e: MouseEvent) {
 }
 
 onMounted(() => {
-  if (bubbleRef.value) {
+  if (bubbleRef.value && props.isNew) {
     gsap.from(bubbleRef.value, { y: 20, opacity: 0, duration: 0.3, ease: 'power2.out' })
   }
 })
@@ -59,6 +62,7 @@ onMounted(() => {
     <div v-if="isForwarded" class="forwarded-label">Forwarded</div>
     <div class="bubble-content">
       <p v-if="isDeleted" class="deleted-text">This message was deleted</p>
+      <VoiceMessage v-else-if="isVoice" :src="message.content" :is-own="isOwn" />
       <p v-else class="message-text" v-html="sanitizedContent" />
     </div>
     <div class="bubble-meta">

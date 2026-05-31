@@ -45,7 +45,7 @@ watch(() => props.modelValue, (val) => {
         <div class="ak-dialog__panel" :style="{ maxWidth: width }">
           <div class="ak-dialog__header">
             <h3 class="ak-dialog__title">{{ title }}</h3>
-            <button class="ak-dialog__close" @click="close" aria-label="Close dialog">
+            <button class="ak-dialog__close" @click="close" aria-label="关闭对话框">
               <AkIcon name="close" :size="18" />
             </button>
           </div>

@@ -25,4 +25,16 @@ return ResponseEntity.ok(Map.of("id",id));}
 
 @GetMapping("/{id}/members")
 public ResponseEntity<List<GroupMemberViewDto>>members(@PathVariable Long id){
-return ResponseEntity.ok(groupService.getMembers(id));}}
+return ResponseEntity.ok(groupService.getMembers(id));}
+
+@PostMapping("/{id}/members")
+public ResponseEntity<?>addMember(@AuthenticationPrincipal User me,@PathVariable Long id,@RequestBody AddGroupMemberRequest req){
+groupService.addMember(id,me.getId(),req.getUserId());return ResponseEntity.ok().build();}
+
+@DeleteMapping("/{id}/members/{userId}")
+public ResponseEntity<?>removeMember(@AuthenticationPrincipal User me,@PathVariable Long id,@PathVariable Long userId){
+groupService.removeMember(id,me.getId(),userId);return ResponseEntity.ok().build();}
+
+@DeleteMapping("/{id}")
+public ResponseEntity<?>deleteGroup(@AuthenticationPrincipal User me,@PathVariable Long id){
+groupService.deleteGroup(id,me.getId());return ResponseEntity.ok().build();}}

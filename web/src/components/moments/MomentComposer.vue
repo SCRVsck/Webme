@@ -9,9 +9,9 @@ function handlePost() { if (!content.value.trim()) return; emit("post", content.
 
 <template>
   <div class="moment-composer glass-panel">
-    <textarea v-model="content" placeholder="Share your thoughts..." rows="3" class="composer-input"></textarea>
+    <textarea v-model="content" placeholder="分享你的想法..." rows="3" class="composer-input"></textarea>
     <div class="composer-actions">
-      <button class="btn-post" :disabled="!content.trim()" @click="handlePost">Post</button>
+      <button class="btn-post" :disabled="!content.trim()" @click="handlePost">发布</button>
     </div>
   </div>
 </template>

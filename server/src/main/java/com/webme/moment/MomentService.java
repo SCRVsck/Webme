@@ -39,4 +39,5 @@ public class MomentService {
     public List<MomentComment> getComments(Long momentId) { return commentRepo.findByMomentId(momentId); }
     public long getLikeCount(Long momentId) { return likeRepo.countByMomentId(momentId); }
     public boolean isLiked(Long momentId, Long userId) { return likeRepo.existsByMomentIdAndUserId(momentId, userId); }
+    public long getCommentCount(Long momentId) { return commentRepo.countByMomentId(momentId); }
 }

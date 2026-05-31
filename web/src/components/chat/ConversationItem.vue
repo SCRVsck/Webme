@@ -28,7 +28,7 @@ function formatTime(time?: string) {
         <span class="conv-time">{{ formatTime(props.conversation.lastMessageTime) }}</span>
       </div>
       <div class="conv-preview">
-        <span class="last-msg">{{ props.conversation.lastMessage || "No messages yet" }}</span>
+        <span class="last-msg">{{ props.conversation.lastMessage || "暂无消息" }}</span>
         <span v-if="props.conversation.unreadCount > 0" class="unread-badge">{{ props.conversation.unreadCount > 99 ? "99+" : props.conversation.unreadCount }}</span>
       </div>
     </div>

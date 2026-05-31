@@ -45,4 +45,5 @@ export interface Conversation {
   isOnline?: boolean
   peerUserId?: number
   groupId?: number
+  memberCount?: number
 }

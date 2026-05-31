@@ -17,8 +17,8 @@ const emit = defineEmits<{
         <h3 class="caller-name">{{ props.callerName }}</h3>
         <p class="call-type">Incoming {{ props.callType }} call...</p>
         <div class="call-actions">
-          <button class="btn-reject" @click="emit("reject")">✖</button>
-          <button class="btn-accept" @click="emit("accept")">✆</button>
+          <button class="btn-reject" @click="emit('reject')">✖</button>
+          <button class="btn-accept" @click="emit('accept')">✆</button>
         </div>
       </div>
     </div>

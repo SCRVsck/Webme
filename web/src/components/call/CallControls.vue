@@ -10,10 +10,10 @@ const emit = defineEmits<{
 
 <template>
   <div class="call-controls">
-    <button class="ctrl-btn" :class="{ active: props.isMuted }" @click="emit('toggleMute')" title="Mute">🎙️</button>
-    <button class="ctrl-btn" :class="{ active: !props.isVideoEnabled }" @click="emit('toggleVideo')" title="Video">📷</button>
-    <button class="ctrl-btn" :class="{ active: props.isScreenSharing }" @click="emit('toggleScreenShare')" title="Screen Share">💻</button>
-    <button class="ctrl-btn end-call" @click="emit('endCall')" title="End Call">📞</button>
+    <button class="ctrl-btn" :class="{ active: props.isMuted }" @click="emit('toggleMute')" title="静音">🎙️</button>
+    <button class="ctrl-btn" :class="{ active: !props.isVideoEnabled }" @click="emit('toggleVideo')" title="视频">📷</button>
+    <button class="ctrl-btn" :class="{ active: props.isScreenSharing }" @click="emit('toggleScreenShare')" title="屏幕共享">💻</button>
+    <button class="ctrl-btn end-call" @click="emit('endCall')" title="结束通话">📞</button>
   </div>
 </template>
 

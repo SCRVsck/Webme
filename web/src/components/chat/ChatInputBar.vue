@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
 import type { Message } from '../../types'
+import AiToolbar from './AiToolbar.vue'
+import SmartReply from './SmartReply.vue'
+import { useVoiceRecorder } from '../../composables/useVoiceRecorder'
 
 const props = defineProps<{
   replyTo: Message | null
@@ -11,12 +14,21 @@ const emit = defineEmits<{
   (e: "typing"): void
   (e: "cancelReply"): void
   (e: "fileSelect", file: File): void
+  (e: "emojiClick"): void
+  (e: "voiceSend", blob: Blob): void
 }>()
 
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const content = ref('')
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const showSmartReply = ref(false)
+const selectedMessage = ref('')
 let typingTimeout: ReturnType<typeof setTimeout> | null = null
+
+const {
+  isRecording, duration, audioBlob, audioUrl,
+  startRecording, stopRecording, cancelRecording, formatDuration
+} = useVoiceRecorder()
 
 function autoGrow() {
   const el = inputRef.value
@@ -62,6 +74,42 @@ function onFileChange(e: Event) {
   target.value = ''
 }
 
+function appendText(text: string) {
+  content.value += text
+  nextTick(() => {
+    autoGrow()
+    if (inputRef.value) {
+      inputRef.value.focus()
+      inputRef.value.setSelectionRange(inputRef.value.value.length, inputRef.value.value.length)
+    }
+  })
+}
+
+function handleVoiceSend() {
+  stopRecording()
+  nextTick(() => {
+    if (audioBlob.value) {
+      emit('voiceSend', audioBlob.value)
+    }
+  })
+}
+
+function handleSmartReplySelect(reply: string) {
+  content.value = reply
+  showSmartReply.value = false
+  nextTick(() => inputRef.value?.focus())
+}
+
+function handleAiInsert(text: string) {
+  appendText(text)
+}
+
+function setSelectedMessage(msgContent: string) {
+  selectedMessage.value = msgContent
+}
+
+defineExpose({ appendText, setSelectedMessage })
+
 watch(() => props.replyTo, () => {
   nextTick(() => inputRef.value?.focus())
 })
@@ -69,16 +117,30 @@ watch(() => props.replyTo, () => {
 
 <template>
   <div class="chat-input-bar">
+    <SmartReply
+      :message-content="content"
+      :visible="showSmartReply"
+      @select="handleSmartReplySelect"
+      @close="showSmartReply = false"
+    />
     <div v-if="replyTo" class="reply-preview">
       <div class="reply-bar"></div>
       <div class="reply-info">
-        <span class="reply-author">{{ replyTo.fromUsername || 'Message' }}</span>
+        <span class="reply-author">{{ replyTo.fromUsername || '消息' }}</span>
         <span class="reply-text">{{ replyTo.content }}</span>
       </div>
       <button class="reply-close" @click="emit('cancelReply')">×</button>
     </div>
+    <!-- Voice recording bar -->
+    <div v-if="isRecording" class="voice-record-bar">
+      <div class="record-indicator" />
+      <span class="record-time">{{ formatDuration(duration) }}</span>
+      <button class="record-cancel" @click="cancelRecording">取消</button>
+      <button class="record-send" @click="handleVoiceSend">发送</button>
+    </div>
     <div class="input-row">
-      <button class="attach-btn" @click="triggerFileInput" title="Attach file">📎</button>
+      <button class="emoji-btn" @click="emit('emojiClick')" title="表情">😊</button>
+      <button class="attach-btn" @click="triggerFileInput" title="附件">📎</button>
       <input ref="fileInputRef" type="file" class="file-input-hidden" @change="onFileChange" />
       <textarea
         ref="inputRef"
@@ -89,7 +151,12 @@ watch(() => props.replyTo, () => {
         @input="onInput"
         @keydown="onKeydown"
       />
-      <button class="send-btn" :disabled="!content.trim()" @click="sendMessage">
+      <AiToolbar :selected-message="selectedMessage" @insert="handleAiInsert" />
+      <button class="voice-btn" @click="isRecording ? handleVoiceSend() : startRecording()" title="语音">
+        <span v-if="!isRecording">🎤</span>
+        <span v-else>⏹</span>
+      </button>
+      <button class="send-btn" :disabled="!content.trim() && !isRecording" @click="sendMessage">
         <span class="send-icon">➤</span>
       </button>
     </div>
@@ -161,6 +228,18 @@ watch(() => props.replyTo, () => {
   align-items: flex-end;
   gap: 8px;
 }
+.emoji-btn {
+  background: none;
+  border: none;
+  padding: 8px;
+  cursor: pointer;
+  font-size: 20px;
+  border-radius: 6px;
+  transition: background 0.15s;
+}
+.emoji-btn:hover {
+  background: var(--surface-hover);
+}
 .attach-btn {
   width: 36px;
   height: 36px;
@@ -227,5 +306,70 @@ watch(() => props.replyTo, () => {
 .send-icon {
   font-size: 16px;
   margin-left: -2px;
+}
+.voice-btn {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s;
+  flex-shrink: 0;
+}
+.voice-btn:hover {
+  border-color: var(--accent-cyan);
+}
+.voice-record-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  background: rgba(255, 82, 82, 0.08);
+  border: 1px solid rgba(255, 82, 82, 0.2);
+  border-radius: 8px;
+}
+.record-indicator {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff5252;
+  animation: pulse-record 1s ease-in-out infinite;
+}
+@keyframes pulse-record {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.record-time {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  flex: 1;
+}
+.record-cancel {
+  padding: 4px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  font-family: var(--font-family);
+}
+.record-send {
+  padding: 4px 14px;
+  border: none;
+  border-radius: 16px;
+  background: var(--accent-cyan);
+  color: var(--bg-primary);
+  cursor: pointer;
+  font-size: 13px;
+  font-family: var(--font-family);
+  font-weight: 600;
 }
 </style>

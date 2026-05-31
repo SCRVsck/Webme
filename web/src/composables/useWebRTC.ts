@@ -51,6 +51,7 @@ export function useWebRTC() {
 
   async function answer() {
     callState.value = 'connecting'
+    await callService.acceptPendingCall()
     localStream.value = callService.getLocalStream()
   }
 

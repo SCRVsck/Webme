@@ -3,9 +3,8 @@ import { ref, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useWebRTC } from '../composables/useWebRTC'
-import { wsClient } from '../services/wsClient'
+import { callService } from '../services/callService'
 import CallControls from '../components/call/CallControls.vue'
-import gsap from 'gsap'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,11 +15,12 @@ const {
   call, answer, reject, end, toggleMute, toggleVideo, toggleScreenShare
 } = useWebRTC()
 
+const isIncoming = route.query.incoming === 'true'
 const calleeId = Number(route.params.id)
 const localVideo = ref<HTMLVideoElement | null>(null)
 const remoteVideo = ref<HTMLVideoElement | null>(null)
 const callView = ref<HTMLElement | null>(null)
-const calleeName = ref('用户')
+const calleeName = ref(route.query.name as string || 'User')
 
 function formatDuration(s: number): string {
   const m = Math.floor(s / 60).toString().padStart(2, '0')
@@ -44,15 +44,39 @@ watch(remoteStream, async (stream) => {
   }
 })
 
-onMounted(() => {
-  if (callView.value) {
-    gsap.from(callView.value, { scale: 0.8, opacity: 0, duration: 0.4, ease: 'power2.out' })
+// When callState becomes 'connected', video elements are mounted by the template.
+// The stream watchers above may have fired before the elements existed, so
+// re-assign srcObject now that the elements are in the DOM.
+watch(callState, async (state) => {
+  if (state !== 'connected') return
+  await nextTick()
+  if (localStream.value && localVideo.value) {
+    localVideo.value.srcObject = localStream.value
   }
-  wsClient.on('call', (data: any) => {
-    if (data.type === 'incoming') { calleeName.value = data.senderName || '用户'; answer() }
-    if (data.type === 'reject') { callState.value = 'ended' }
-  })
-  call(calleeId, 'video')
+  if (remoteStream.value && remoteVideo.value) {
+    remoteVideo.value.srcObject = remoteStream.value
+  }
+})
+
+onMounted(async () => {
+  try {
+    if (isIncoming) {
+      // Callee: accept the pending offer that was stored by callService
+      const pending = callService.getPendingCall()
+      if (pending) {
+        calleeName.value = pending.callerName
+        callType.value = pending.callType
+      }
+      await answer()
+    } else {
+      // Caller: initiate the call
+      const type = (route.query.type as string) === 'video' ? 'video' : 'voice'
+      await call(calleeId, type)
+    }
+  } catch (e) {
+    console.error('[CallView] Failed to start call:', e)
+    callState.value = 'ended'
+  }
 })
 </script>
 
@@ -84,8 +108,9 @@ onMounted(() => {
         <div class="status-avatar">{{ calleeName.charAt(0).toUpperCase() }}</div>
         <div class="status-name">{{ calleeName }}</div>
         <div class="status-text">
-          {{ callState === 'ringing' ? '呼叫中...' : callState === 'connecting' ? '连接中...' : callState === 'ended' ? '通话结束' : '' }}
+          {{ callState === 'idle' ? '正在连接通话...' : callState === 'ringing' ? '呼叫中...' : callState === 'connecting' ? '连接中...' : callState === 'ended' ? '通话结束' : '正在连接通话...' }}
         </div>
+        <button v-if="callState === 'ended'" class="back-btn" @click="router.back()">返回</button>
       </div>
     </template>
 
@@ -122,5 +147,7 @@ onMounted(() => {
 @keyframes wave { 0%,100% { height:8px; } 50% { height:28px; } }
 .call-status { display:flex;flex-direction:column;align-items:center;z-index:5; }
 .status-text { font-size:14px;color:var(--text-muted); }
+.back-btn { margin-top:16px;padding:8px 24px;border-radius:20px;border:1px solid var(--accent-cyan);background:transparent;color:var(--accent-cyan);font-size:14px;cursor:pointer;transition:background 0.2s; }
+.back-btn:hover { background:rgba(0,240,255,0.1); }
 .controls-bar { position:absolute;bottom:0;left:0;right:0;z-index:20; }
 </style>

@@ -13,8 +13,8 @@ const emit = defineEmits<{
     <div class="header-info">
       <h3 class="header-name">{{ props.name }}</h3>
       <span class="header-status">
-        <template v-if="props.isGroup">{{ props.memberCount || 0 }} members</template>
-        <template v-else>{{ props.isOnline ? "Online" : "Offline" }}</template>
+        <template v-if="props.isGroup">{{ props.memberCount || 0 }} 成员</template>
+        <template v-else>{{ props.isOnline ? "在线" : "离线" }}</template>
       </span>
     </div>
     <div class="header-actions">

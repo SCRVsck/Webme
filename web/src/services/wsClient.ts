@@ -12,6 +12,7 @@ class WsClient {
   connect() {
     const auth = useAuthStore()
     if (!auth.token) return
+    if (this.client?.active) return // Already connected
 
     this.client = new Client({
       webSocketFactory: () => new SockJS((import.meta.env.VITE_WS_URL || "http://localhost:8080") + "/ws"),

@@ -10,7 +10,7 @@ export const useMomentsStore = defineStore("moments", () => {
   function setFeed(items: Moment[]) { feed.value = items }
   function toggleLike(momentId: number) {
     const m = feed.value.find(item => item.id === momentId)
-    if (m) { m.isLiked = !m.isLiked; m.likeCount += m.isLiked ? 1 : -1 }
+    if (m) { m.isLiked = !m.isLiked; m.likeCount = (m.likeCount || 0) + (m.isLiked ? 1 : -1) }
   }
   return { feed, cursor, hasMore, appendFeed, setFeed, toggleLike }
 })
