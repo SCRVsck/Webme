@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.webme.security.JwtServiceTest
+-------------------------------------------------------------------------------
+Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.408 s -- in com.webme.security.JwtServiceTest

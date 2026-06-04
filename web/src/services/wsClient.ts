@@ -47,9 +47,13 @@ class WsClient {
     ]
     topics.forEach(topic => {
       this.client!.subscribe(topic, (message) => {
-        const body = JSON.parse(message.body)
-        const topicName = topic.split("/topic/")[1].split(".")[0]
-        this.emit(topicName, body)
+        try {
+          const body = JSON.parse(message.body)
+          const topicName = topic.split("/topic/")[1].split(".")[0]
+          this.emit(topicName, body)
+        } catch (e) {
+          console.error("[WS] Failed to parse message:", e)
+        }
       })
     })
   }
@@ -57,7 +61,11 @@ class WsClient {
   subscribeGroup(groupId: number) {
     if (!this.client) return
     this.client.subscribe("/topic/group." + groupId, (message) => {
-      this.emit("group", JSON.parse(message.body))
+      try {
+        this.emit("group", JSON.parse(message.body))
+      } catch (e) {
+        console.error("[WS] Failed to parse group message:", e)
+      }
     })
   }
 

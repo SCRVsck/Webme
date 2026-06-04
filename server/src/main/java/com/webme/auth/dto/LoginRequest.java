@@ -1,11 +1,12 @@
 package com.webme.auth.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public class LoginRequest {
-    @NotBlank
+    @NotBlank @Size(max = 50)
     private String username;
-    @NotBlank
+    @NotBlank @Size(max = 100)
     private String password;
 
     public String getUsername() { return username; }

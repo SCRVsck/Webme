@@ -1,8 +1,13 @@
 import axios from "axios"
 import { useAuthStore } from "../stores/auth"
 
+const baseURL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080"
+if (import.meta.env.PROD && !import.meta.env.VITE_API_BASE_URL) {
+  console.warn("[api] VITE_API_BASE_URL not set, falling back to localhost:8080")
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8080",
+  baseURL,
   timeout: 10000
 })
 

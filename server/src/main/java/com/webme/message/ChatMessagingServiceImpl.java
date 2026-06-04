@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.Optional;
 
 @Service
@@ -75,5 +76,13 @@ public class ChatMessagingServiceImpl implements ChatMessagingService {
         return r;
     }
 
-    private String sha256(String i){try{MessageDigest d=MessageDigest.getInstance("SHA-256");byte[]h=d.digest(i.getBytes(StandardCharsets.UTF_8));StringBuilder sb=new StringBuilder();for(byte x:h)sb.append(String.format("%02x",x));return sb.toString();}catch(Exception e){return "";}}
+    private String sha256(String input) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (Exception e) {
+            return "";
+        }
+    }
 }

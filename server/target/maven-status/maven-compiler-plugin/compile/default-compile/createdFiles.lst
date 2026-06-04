@@ -1,6 +1,7 @@
 com\webme\message\MessageType.class
 com\webme\friend\FriendController.class
 com\webme\rate\RateLimiterService.class
+com\webme\ai\AiService$1.class
 com\webme\sticker\StickerRepository.class
 com\webme\group\dto\GroupUserCreateRequest.class
 com\webme\user\UserRepository.class
@@ -12,6 +13,7 @@ com\webme\friend\dto\AcceptFriendRequest.class
 com\webme\account\AccountController.class
 com\webme\presence\PresenceService.class
 com\webme\message\dto\ChatAckPayload.class
+com\webme\ai\AiService$4.class
 com\webme\friend\dto\IncomingFriendRequestDto.class
 com\webme\presence\PresenceCleanupTask.class
 com\webme\readreceipt\ReadReceiptService.class
@@ -19,6 +21,7 @@ com\webme\message\dto\ChatMessagePayload.class
 com\webme\auth\AuthService.class
 com\webme\user\UserQueryController.class
 com\webme\common\dto\ApiResponse.class
+com\webme\ai\dto\GrammarCheckRequest.class
 com\webme\websocket\StompPrincipalHelper.class
 com\webme\sticker\StickerController.class
 com\webme\account\dto\MyStatsDto.class
@@ -32,16 +35,19 @@ com\webme\auth\dto\RegisterRequest.class
 com\webme\message\ChatMessage.class
 com\webme\group\GroupMemberRepository.class
 com\webme\reaction\MessageReaction.class
+com\webme\ai\AiConfig.class
 com\webme\security\JwtService.class
 com\webme\user\UserInfoDto.class
 com\webme\group\dto\GroupMemberViewDto.class
 com\webme\websocket\StompWsTopics.class
 com\webme\admin\AdminDashboardController.class
+com\webme\ai\AiConfig$AiProperties.class
 com\webme\friend\dto\DeclineFriendRequest.class
 com\webme\file\FileEntity.class
 com\webme\file\FileRepository.class
 com\webme\voice\VoiceService.class
 com\webme\message\dto\ChatMessageResponse.class
+com\webme\ai\AiService$2.class
 com\webme\group\GroupMember.class
 com\webme\admin\AdminGroupController.class
 com\webme\notification\NotificationService.class
@@ -50,9 +56,11 @@ com\webme\moment\MomentService.class
 com\webme\auth\dto\AuthResponse.class
 com\webme\notification\NotificationRepository.class
 com\webme\message\MessageHistoryController.class
+com\webme\ai\dto\SummarizeRequest.class
 com\webme\readreceipt\MessageReadRepository.class
 com\webme\typing\TypingService.class
 com\webme\typing\TypingWsController.class
+com\webme\ai\AiService$3.class
 com\webme\reaction\ReactionWsController.class
 com\webme\group\GroupMemberRole.class
 com\webme\common\exception\GlobalExceptionHandler.class
@@ -73,6 +81,7 @@ com\webme\user\Role.class
 com\webme\voice\VoiceController.class
 com\webme\group\GroupRepository.class
 com\webme\group\GroupMembershipService.class
+com\webme\ai\dto\SmartReplyRequest.class
 com\webme\friend\dto\FriendDto.class
 com\webme\message\ChatMessagingService.class
 com\webme\security\SecurityConfig.class
@@ -81,6 +90,7 @@ com\webme\moment\MomentController.class
 com\webme\message\ChatMessageRepository.class
 com\webme\sticker\StickerService.class
 com\webme\websocket\StompJwtChannelInterceptor.class
+com\webme\ai\dto\ToneAdjustRequest.class
 com\webme\auth\AuthController.class
 com\webme\friend\dto\FriendInviteRequest.class
 com\webme\friend\FriendService.class
@@ -98,6 +108,7 @@ com\webme\group\GroupListController.class
 com\webme\security\ChatUserDetailsService.class
 com\webme\reaction\MessageReactionRepository.class
 com\webme\admin\AdminUserController.class
+com\webme\ai\dto\TranslateRequest.class
 com\webme\message\dto\ReactionDto.class
 com\webme\readreceipt\ReadReceiptWsController.class
 com\webme\presence\PresenceEventListener.class

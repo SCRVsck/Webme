@@ -16,8 +16,7 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
-      ddl-auto: update
-    database-platform: org.hibernate.dialect.MySQL8Dialect
+      ddl-auto: none
     show-sql: true
     properties:
       hibernate:
@@ -30,15 +29,22 @@ spring:
       host: localhost
       port: 6379
 
+ai:
+  api-key: ${AI_API_KEY:}
+  base-url: ${AI_BASE_URL:https://api.openai.com/v1}
+  model: ${AI_MODEL:gpt-4o-mini}
+  max-tokens: ${AI_MAX_TOKENS:1024}
+  enabled: ${AI_ENABLED:false}
+
 server:
   port: 8080
 
 jwt:
-  secret: "mY5eCr3tK3yF0rJwT2026030789abcdefghijklmnopqrstuvwxyz"
+  secret: ${JWT_SECRET:mY5eCr3tK3yF0rJwT2026030789abcdefghijklmnopqrstuvwxyz}
   expiration-seconds: 86400
 
 aes:
-  key-base64: "LqbR9YZtwZZCZgNhWCvGWcqEioWd4VZpcsQBELGXhm8="
+  key-base64: ${AES_KEY_BASE64:LqbR9YZtwZZCZgNhWCvGWcqEioWd4VZpcsQBELGXhm8=}
 
 app:
   storage:

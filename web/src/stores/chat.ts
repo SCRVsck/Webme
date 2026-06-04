@@ -44,6 +44,7 @@ export const useChatStore = defineStore("chat", () => {
         if (existing.count <= 0) msg.reactions = msg.reactions.filter(r => r.emoji !== emoji)
       }
     }
+    messagesMap.value.set(conversationId, [...msgs])
   }
 
   function setMessages(conversationId: string, messages: Message[]) { messagesMap.value.set(conversationId, messages) }

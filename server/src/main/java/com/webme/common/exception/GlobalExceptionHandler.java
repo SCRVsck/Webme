@@ -23,6 +23,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ApiResponse<Void>> handleIllegalState(IllegalStateException ex) {
+        if (ex.getMessage() != null && ex.getMessage().toLowerCase().contains("rate limit")) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(ApiResponse.error(429, ex.getMessage()));
+        }
         return ResponseEntity.badRequest().body(ApiResponse.error(400, ex.getMessage()));
     }
 

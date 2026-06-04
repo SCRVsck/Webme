@@ -17,6 +17,8 @@ import PinnedMessages from "../components/chat/PinnedMessages.vue"
 import TypingIndicator from "../components/chat/TypingIndicator.vue"
 import MessageContextMenu from "../components/chat/MessageContextMenu.vue"
 import { AkEmojiPicker } from "../design-system"
+import AiToolbar from "../components/chat/AiToolbar.vue"
+import SmartReply from "../components/chat/SmartReply.vue"
 import gsap from "gsap"
 
 const auth = useAuthStore()
@@ -43,6 +45,8 @@ const editContent = ref("")
 const editMessageId = ref(0)
 const pinnedVisible = ref(false)
 const showEmojiPicker = ref(false)
+const showSmartReply = ref(false)
+const lastIncomingContent = ref("")
 const chatInputBarRef = ref<InstanceType<typeof ChatInputBar> | null>(null)
 
 const activeConv = computed(() =>
@@ -273,6 +277,11 @@ function onEmojiSelect(emoji: string) {
   chatInputBarRef.value?.appendText(emoji)
 }
 
+function handleSmartReplySelect(reply: string) {
+  sendMessage(reply)
+  showSmartReply.value = false
+}
+
 async function onVoiceSend(blob: Blob) {
   const conv = activeConv.value
   if (!conv) return
@@ -283,8 +292,8 @@ async function onVoiceSend(blob: Blob) {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
     const fileUrl = res.data?.url || res.data?.fileUrl || ''
-    if (audioUrl) {
-      sendMessage(audioUrl)
+    if (fileUrl) {
+      sendMessage(fileUrl, undefined, 'VOICE')
     }
   } catch (e) {
     console.error('Failed to upload voice message:', e)
@@ -311,6 +320,12 @@ function onWsPriv(data: any) {
     ? ["p", Math.min(msg.fromUserId, msg.toUserId!), Math.max(msg.fromUserId, msg.toUserId!)].join("-")
     : "g-" + msg.groupId
   chatStore.appendMessage(convId, msg)
+
+  // Trigger smart reply for incoming messages from other users
+  if (msg.fromUserId !== auth.userId) {
+    lastIncomingContent.value = msg.content
+    showSmartReply.value = true
+  }
 
   // Auto-create conversation if it doesn't exist yet
   const exists = chatStore.conversations.some(c => c.id === convId)
@@ -516,6 +531,18 @@ onBeforeUnmount(() => {
           @reaction-toggle="onReactionToggle"
         />
         <TypingIndicator :usernames="currentTypingUsers" />
+        <AiToolbar
+          :selected-message="activeMessages.length ? activeMessages[activeMessages.length - 1]?.content : ''"
+          :conversation-messages="activeMessages.map(m => m.content)"
+          @insert="(text: string) => sendMessage(text)"
+          @summarize="(summary: string) => sendMessage(summary)"
+        />
+        <SmartReply
+          :message-content="lastIncomingContent"
+          :visible="showSmartReply"
+          @select="handleSmartReplySelect"
+          @close="showSmartReply = false"
+        />
         <ChatInputBar
           ref="chatInputBarRef"
           :reply-to="replyTo"

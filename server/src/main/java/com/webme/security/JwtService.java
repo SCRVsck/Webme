@@ -2,23 +2,20 @@ package com.webme.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
-import java.security.Key;
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
-import java.nio.charset.StandardCharsets;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 public class JwtService {
 
-    private final Key signingKey;
+    private final SecretKey signingKey;
     private final long expirationSeconds;
 
     public JwtService(
@@ -38,16 +35,16 @@ public class JwtService {
     }
 
     public String generateToken(String subject, String role) {
-        Map<String, Object> claims = new HashMap<>();
-        claims.put("role", role);
         Instant now = Instant.now();
         Instant expiry = now.plusSeconds(expirationSeconds);
         return Jwts.builder()
-                .setClaims(claims)
-                .setSubject(subject)
-                .setIssuedAt(Date.from(now))
-                .setExpiration(Date.from(expiry))
-                .signWith(signingKey, SignatureAlgorithm.HS256)
+                .claims()
+                    .add("role", role)
+                    .subject(subject)
+                    .issuedAt(Date.from(now))
+                    .expiration(Date.from(expiry))
+                .and()
+                .signWith(signingKey)
                 .compact();
     }
 
@@ -66,11 +63,11 @@ public class JwtService {
     }
 
     private Claims extractAllClaims(String token) {
-        return Jwts.parserBuilder()
-                .setSigningKey(signingKey)
+        return Jwts.parser()
+                .verifyWith(signingKey)
                 .build()
-                .parseClaimsJws(token)
-                .getBody();
+                .parseSignedClaims(token)
+                .getPayload();
     }
 
     private byte[] tryDecodeBase64Key(String secret) {
